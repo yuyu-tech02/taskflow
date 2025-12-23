@@ -5,7 +5,7 @@ import SimpleListView from './components/SimpleListView';
 import SettingsScreen from './components/SettingsScreen';
 import AuthScreen from './components/AuthScreen';
 import { supabase } from './lib/supabase';
-import { fetchTasks, createTask, updateTask as updateTaskInDB, createInitialSampleTask } from './lib/database';
+import { fetchTasks, createTask, updateTask as updateTaskInDB, deleteTask as deleteTaskInDB, createInitialSampleTask } from './lib/database';
 
 // タイプ設定
 const typeConfig = {
@@ -1449,9 +1449,11 @@ const StepListScreen = ({ task, onBack, onOpenDesign, onUpdateTask }) => {
 };
 
 // タスク一覧画面
-const TaskListScreen = ({ tasks, onSelectTask, onAddTask, onOpenSettings }) => {
+const TaskListScreen = ({ tasks, onSelectTask, onAddTask, onUpdateTask, onDeleteTask, onOpenSettings }) => {
   const [showDialog, setShowDialog] = useState(false);
   const [newTaskName, setNewTaskName] = useState('');
+  const [editingTask, setEditingTask] = useState(null);
+  const [showEditDialog, setShowEditDialog] = useState(false);
 
   const handleAdd = () => {
     if (newTaskName.trim()) {
@@ -1506,19 +1508,66 @@ const TaskListScreen = ({ tasks, onSelectTask, onAddTask, onOpenSettings }) => {
           return (
             <div
               key={task.id}
-              onClick={() => onSelectTask(task.id)}
               style={{
                 background: '#1F2937',
                 borderRadius: 16,
                 padding: 16,
                 marginBottom: 12,
-                cursor: 'pointer',
-                border: '1px solid #374151'
+                border: '1px solid #374151',
+                position: 'relative'
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                <span style={{ fontSize: 18, fontWeight: 600, color: 'white' }}>{task.name}</span>
-                {task.deadline && <span style={{ fontSize: 14, color: '#9CA3AF' }}>〆 {task.deadline}</span>}
+                <div
+                  onClick={() => onSelectTask(task.id)}
+                  style={{ flex: 1, cursor: 'pointer' }}
+                >
+                  <span style={{ fontSize: 18, fontWeight: 600, color: 'white' }}>{task.name}</span>
+                  {task.deadline && <span style={{ fontSize: 14, color: '#9CA3AF', marginLeft: 8 }}>〆 {task.deadline}</span>}
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingTask(task);
+                      setShowEditDialog(true);
+                    }}
+                    style={{
+                      background: '#374151',
+                      border: 'none',
+                      borderRadius: 8,
+                      padding: '6px 10px',
+                      color: '#9CA3AF',
+                      cursor: 'pointer',
+                      fontSize: 12,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4
+                    }}
+                  >
+                    <Edit /> 編集
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteTask(task.id);
+                    }}
+                    style={{
+                      background: '#DC2626',
+                      border: 'none',
+                      borderRadius: 8,
+                      padding: '6px 10px',
+                      color: 'white',
+                      cursor: 'pointer',
+                      fontSize: 12,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4
+                    }}
+                  >
+                    <Trash /> 削除
+                  </button>
+                </div>
               </div>
               {/* マイルストーン */}
               {totalMilestones > 0 && (
@@ -1638,6 +1687,110 @@ const TaskListScreen = ({ tasks, onSelectTask, onAddTask, onOpenSettings }) => {
                 style={{ flex: 1, padding: 12, background: '#3B82F6', border: 'none', borderRadius: 12, color: 'white', cursor: 'pointer' }}
               >
                 追加
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showEditDialog && editingTask && (
+        <div style={{
+          position: 'fixed',
+          top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(0,0,0,0.6)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 200
+        }}>
+          <div style={{
+            background: '#1F2937',
+            borderRadius: 16,
+            padding: 24,
+            width: '90%',
+            maxWidth: 500
+          }}>
+            <div style={{ marginBottom: 16, fontSize: 18, fontWeight: 600, color: 'white' }}>タスクを編集</div>
+
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: 'block', fontSize: 14, color: '#9CA3AF', marginBottom: 4 }}>タスク名</label>
+              <input
+                type="text"
+                value={editingTask.name}
+                onChange={e => setEditingTask({ ...editingTask, name: e.target.value })}
+                placeholder="タスク名を入力"
+                style={{
+                  width: '100%',
+                  padding: 12,
+                  background: '#374151',
+                  border: '1px solid #4B5563',
+                  borderRadius: 12,
+                  color: 'white',
+                  fontSize: 16,
+                  outline: 'none'
+                }}
+              />
+            </div>
+
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: 'block', fontSize: 14, color: '#9CA3AF', marginBottom: 4 }}>期限</label>
+              <input
+                type="date"
+                value={editingTask.deadline || ''}
+                onChange={e => setEditingTask({ ...editingTask, deadline: e.target.value })}
+                style={{
+                  width: '100%',
+                  padding: 12,
+                  background: '#374151',
+                  border: '1px solid #4B5563',
+                  borderRadius: 12,
+                  color: 'white',
+                  fontSize: 16,
+                  outline: 'none'
+                }}
+              />
+            </div>
+
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: 'block', fontSize: 14, color: '#9CA3AF', marginBottom: 4 }}>振り返り</label>
+              <textarea
+                value={editingTask.retrospective || ''}
+                onChange={e => setEditingTask({ ...editingTask, retrospective: e.target.value })}
+                placeholder="タスクの振り返りを入力"
+                style={{
+                  width: '100%',
+                  padding: 12,
+                  background: '#374151',
+                  border: '1px solid #4B5563',
+                  borderRadius: 12,
+                  color: 'white',
+                  fontSize: 16,
+                  outline: 'none',
+                  resize: 'vertical',
+                  minHeight: 80
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button
+                onClick={() => {
+                  setShowEditDialog(false);
+                  setEditingTask(null);
+                }}
+                style={{ flex: 1, padding: 12, background: '#374151', border: 'none', borderRadius: 12, color: 'white', cursor: 'pointer' }}
+              >
+                キャンセル
+              </button>
+              <button
+                onClick={() => {
+                  onUpdateTask(editingTask);
+                  setShowEditDialog(false);
+                  setEditingTask(null);
+                }}
+                style={{ flex: 1, padding: 12, background: '#3B82F6', border: 'none', borderRadius: 12, color: 'white', cursor: 'pointer' }}
+              >
+                保存
               </button>
             </div>
           </div>
@@ -1766,6 +1919,18 @@ export default function App() {
     }
   };
 
+  const deleteTask = async (taskId) => {
+    if (!confirm('このタスクを削除しますか？すべてのステップとデータが削除されます。')) {
+      return;
+    }
+
+    // ローカルステートを即座に更新
+    setTasks(tasks.filter(t => t.id !== taskId));
+
+    // Supabaseから削除
+    await deleteTaskInDB(taskId);
+  };
+
   const handleSignOut = async () => {
     if (!supabase) return;
     try {
@@ -1846,6 +2011,8 @@ export default function App() {
       tasks={tasks}
       onSelectTask={(id) => { setCurrentTaskId(id); setScreen('simpleList'); }}
       onAddTask={addTask}
+      onUpdateTask={updateTask}
+      onDeleteTask={deleteTask}
       onOpenSettings={() => setScreen('settings')}
     />
   );
